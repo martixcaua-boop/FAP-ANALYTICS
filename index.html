@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>FAP Analytics V12 - Final Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+    <style>
+        :root { --navy: #1e3a8a; --blue: #3b82f6; --lightblue: #60a5fa; --red: #ef4444; --slate: #f1f5f9; --text-muted: #64748b; --cloud-gray: #94a3b8; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--slate); margin: 0; display: flex; height: 100vh; color: #1e293b; overflow: hidden; }
+        
+        /* Sidebar */
+        .sidebar { width: 260px; background: var(--navy); padding: 20px; display: flex; flex-direction: column; color: white; flex-shrink: 0; }
+        textarea { height: 120px; width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 10px; color: white; font-size: 11px; margin-bottom: 10px; resize: none; outline: none; }
+        
+        .main { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        
+        /* KPIs */
+        .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; }
+        .card-kpi { background: white; padding: 12px; border-radius: 12px; border-top: 4px solid var(--navy); box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .card-kpi h3 { font-size: 10px; color: var(--text-muted); margin: 0; text-transform: uppercase; }
+        .card-kpi p { margin: 5px 0 0; font-size: 20px; font-weight: 800; color: var(--navy); }
+
+        .chart-card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; overflow: hidden; }
+        .chart-card h4 { font-size: 10px; color: var(--text-muted); text-transform: uppercase; margin: 0 0 10px 0; border-bottom: 1px solid #f1f5f9; padding-bottom: 5px; letter-spacing: 1px; }
+        .canvas-holder { flex: 1; position: relative; min-height: 0; }
+
+        .cloud-section { height: 150px; min-height: 150px; }
+        .split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; height: 250px; }
+        
+        /* Tabela e Filtros */
+        .table-section { background: white; border-radius: 12px; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); height: 400px; min-height: 400px; display: flex; flex-direction: column; }
+        .table-header-tool { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-shrink: 0; }
+        .filter-group { display: flex; gap: 8px; align-items: center; }
+        .filter-group label { font-size: 10px; font-weight: bold; color: var(--text-muted); text-transform: uppercase; }
+        .search-box, .filter-select, .filter-date { padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 11px; outline: none; color: #1e293b; }
+        .search-box { width: 250px; }
+        
+        .table-wrapper { flex: 1; overflow: auto; border: 1px solid #f1f5f9; background: white; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
+        th { background: #f8fafc; position: sticky; top: 0; padding: 10px; text-align: left; border-bottom: 2px solid #e2e8f0; z-index: 5; }
+        td { padding: 8px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
+
+        .status-prazo { color: var(--blue); font-weight: bold; }
+        .status-atraso { color: var(--red); font-weight: bold; }
+
+        .evolution-section { height: 300px; min-height: 300px; }
+        .bottom-charts { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 15px; height: 300px; margin-bottom: 30px; }
+
+        .btn-primary { background: var(--blue); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; }
+        
+        #modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+        .modal-content { background: white; width: 750px; border-radius: 15px; padding: 25px; position: relative; max-height: 90vh; overflow-y: auto; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2 style="margin-top:0; font-size: 1.2rem; letter-spacing: 1px;">FAP ANALYTICS</h2>
+    <textarea id="entrada" placeholder="Cole os dados da planilha aqui..."></textarea>
+    <button class="btn-primary" onclick="processar()">ATUALIZAR DASHBOARD</button>
+    <button onclick="limpar()" style="margin-top:auto; background:none; border:none; color:#93c5fd; cursor:pointer; font-size:10px; text-decoration:underline;">Limpar Banco de Dados</button>
+</div>
+
+<div class="main">
+    <div class="kpi-row">
+        <div class="card-kpi"><h3>Total Chamados</h3><p id="kpiTotal">0</p></div>
+        <div class="card-kpi"><h3>No Prazo</h3><p id="kpiPrazo" style="color:var(--blue)">0</p></div>
+        <div class="card-kpi"><h3>Tempo médio para conclusão</h3><p id="kpiMedia">0.0</p></div>
+        <div class="card-kpi"><h3>Fora do Prazo</h3><p id="kpiAtraso" style="color:var(--red)">0</p></div>
+        <div class="card-kpi"><h3>Eficiência</h3><p id="kpiEfic">0%</p></div>
+    </div>
+
+    <div class="chart-card cloud-section">
+        <h4>Tendências de Assuntos (Filtro Ativo)</h4>
+        <div class="canvas-holder" id="cloudBox" style="text-align: center;">
+            <canvas id="chartCloud"></canvas>
+        </div>
+    </div>
+
+    <div class="split-row">
+        <div class="chart-card"><h4>INSTITUIÇÕES FREQUENTES</h4><div class="canvas-holder"><canvas id="chartInst"></canvas></div></div>
+        <div class="chart-card"><h4>Solicitantes Frequentes</h4><div class="canvas-holder"><canvas id="chartSol"></canvas></div></div>
+    </div>
+
+    <div class="table-section">
+        <div class="table-header-tool">
+            <div class="filter-group">
+                <input type="text" id="filtroBusca" class="search-box" placeholder="Busca Universal (Qualquer Coluna)..." oninput="aplicarFiltros()">
+                
+                <label>Atendente:</label>
+                <select id="filtroAtendente" class="filter-select" onchange="aplicarFiltros()">
+                    <option value="">TODOS</option>
+                </select>
+            </div>
+            
+            <div class="filter-group">
+                <label>Período:</label>
+                <input type="date" id="dataInicio" class="filter-date" onchange="aplicarFiltros()">
+                <span style="color:#cbd5e1">à</span>
+                <input type="date" id="dataFim" class="filter-date" onchange="aplicarFiltros()">
+            </div>
+        </div>
+        
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Protocolo</th><th>Atendente</th><th>Criado</th><th>Concluído</th>
+                        <th>Limite</th><th>Status</th><th>Solicitante</th><th>Email</th>
+                        <th>Telefone</th><th>UF</th><th>Município</th><th>Instituição</th><th>Mensagem</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabela"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="chart-card evolution-section">
+        <h4>Fluxo de Atendimento</h4>
+        <div class="canvas-holder"><canvas id="chartEvolucao"></canvas></div>
+    </div>
+
+    <div class="bottom-charts">
+        <div class="chart-card"><h4>Distribuição de Prazo</h4><div class="canvas-holder"><canvas id="chartPizza"></canvas></div></div>
+        <div class="chart-card"><h4>Desempenho por Atendente</h4><div class="canvas-holder"><canvas id="chartAtend"></canvas></div></div>
+    </div>
+</div>
+
+<div id="modal">
+    <div class="modal-content">
+        <span style="float:right; cursor:pointer; font-weight: bold;" onclick="fecharModal()">✕ FECHAR</span>
+        <h2 id="mFap" style="color:var(--navy); margin:0;"></h2>
+        <div id="mDados" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px; margin:20px 0; font-size: 11px; border-top: 1px solid #eee; padding-top:15px;"></div>
+        <label style="font-weight: bold; font-size: 10px; color: var(--text-muted);">MENSAGEM ORIGINAL:</label>
+        <p id="mMsg" style="background:#f8fafc; padding:15px; border-radius:8px; border:1px solid #eee; font-size:13px; line-height:1.5;"></p>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('fap_v19_final')) || [];
+    let charts = {};
+
+    function parseDatePT(str) {
+        if (!str || str === "-" || str === "") return null;
+        const partes = str.split(' ')[0].split('/');
+        return new Date(partes[2], partes[1] - 1, partes[0]);
+    }
+
+    function formatDataKey(str) {
+        if (!str || str === "-" || str === "") return null;
+        return str.split(' ')[0];
+    }
+
+    function calcularDiferencaDias(dataInicio, dataFim) {
+        const d1 = parseDatePT(dataInicio);
+        const d2 = parseDatePT(dataFim);
+        if (!d1 || !d2) return 0;
+        return Math.ceil(Math.abs(d2 - d1) / (1000 * 60 * 60 * 24));
+    }
+
+    function processar() {
+        const txt = document.getElementById('entrada').value.trim();
+        if (!txt) return;
+        const linhas = txt.split('\n');
+        
+        linhas.forEach(l => {
+            let c = l.split('\t');
+            if (c.length >= 12 && c[0].startsWith('FAP')) {
+                if (!db.find(x => x.fap === c[0].trim())) {
+                    db.push({
+                        fap: c[0].trim(), atend: c[1], criado: c[2], concluido: c[3], limite: c[4],
+                        status: c[5].toUpperCase().includes("NO PRAZO") ? "NO PRAZO" : "FORA DO PRAZO",
+                        sol: c[6], email: c[7], tel: c[8], uf: c[9], mun: c[10], inst: c[11], assunto: c[12] || ""
+                    });
+                }
+            }
+        });
+        localStorage.setItem('fap_v19_final', JSON.stringify(db));
+        document.getElementById('entrada').value = "";
+        atualizarMenuAtendentes();
+        aplicarFiltros();
+    }
+
+    function atualizarMenuAtendentes() {
+        const atendentes = [...new Set(db.map(i => i.atend))].sort();
+        const select = document.getElementById('filtroAtendente');
+        select.innerHTML = '<option value="">TODOS</option>';
+        atendentes.forEach(a => {
+            select.innerHTML += `<option value="${a}">${a}</option>`;
+        });
+    }
+
+    // AJUSTE CRÍTICO: Busca Universal em todas as colunas
+    function aplicarFiltros() {
+        const termo = document.getElementById('filtroBusca').value.toLowerCase();
+        const atendenteSel = document.getElementById('filtroAtendente').value;
+        const dInicio = document.getElementById('dataInicio').value;
+        const dFim = document.getElementById('dataFim').value;
+
+        const filtered = db.filter(item => {
+            const dataItem = parseDatePT(item.criado);
+            const dtIni = dInicio ? new Date(dInicio + "T00:00:00") : null;
+            const dtFim = dFim ? new Date(dFim + "T23:59:59") : null;
+
+            // Busca universal: verifica se o termo existe em qualquer valor do objeto
+            const matchBusca = !termo || Object.values(item).some(val => 
+                String(val).toLowerCase().includes(termo)
+            );
+            
+            const matchAtend = !atendenteSel || item.atend === atendenteSel;
+            const matchData = (!dtIni || dataItem >= dtIni) && (!dtFim || dataItem <= dtFim);
+
+            return matchBusca && matchAtend && matchData;
+        });
+
+        renderizar(filtered);
+    }
+
+    function renderizar(dados = db) {
+        let ok = 0, erro = 0, inst = {}, sol = {}, wordMap = {}, atendData = {}, totalDias = 0;
+        let evolCriado = {}, evolConcluido = {}, evolLimite = {};
+        const stopWords = ["para", "com", "uma", "dos", "das", "pelo", "pela", "sobre", "como", "mais", "esta", "está", "este", "seus", "suas"];
+        let html = "";
+
+        dados.forEach((item, idx) => {
+            const isPrazo = item.status === "NO PRAZO";
+            isPrazo ? ok++ : erro++;
+            
+            if(!atendData[item.atend]) atendData[item.atend] = {ok:0, erro:0};
+            isPrazo ? atendData[item.atend].ok++ : atendData[item.atend].erro++;
+            
+            inst[item.inst] = (inst[item.inst] || 0) + 1;
+            sol[item.sol] = (sol[item.sol] || 0) + 1;
+            totalDias += calcularDiferencaDias(item.criado, item.concluido);
+
+            if(item.assunto) {
+                const palavras = item.assunto.toLowerCase().split(/[/\s,.-]+/);
+                palavras.forEach(w => {
+                    if(w.length > 3 && !stopWords.includes(w)) wordMap[w] = (wordMap[w] || 0) + 1;
+                });
+            }
+
+            const dCri = formatDataKey(item.criado);
+            const dCon = formatDataKey(item.concluido);
+            const dLim = formatDataKey(item.limite);
+            if(dCri) evolCriado[dCri] = (evolCriado[dCri] || 0) + 1;
+            if(dCon && dCon !== "-") evolConcluido[dCon] = (evolConcluido[dCon] || 0) + 1;
+            if(dLim && dLim !== "-") evolLimite[dLim] = (evolLimite[dLim] || 0) + 1;
+
+            const statusClass = isPrazo ? 'status-prazo' : 'status-atraso';
+            html += `<tr onclick="verGlobal('${item.fap}')">
+                <td><b>${item.fap}</b></td><td>${item.atend}</td><td>${item.criado}</td><td>${item.concluido}</td>
+                <td>${item.limite}</td><td class="${statusClass}">${item.status}</td><td>${item.sol}</td><td>${item.email}</td>
+                <td>${item.tel}</td><td>${item.uf}</td><td>${item.mun}</td><td>${item.inst}</td><td>${item.assunto}</td>
+            </tr>`;
+        });
+
+        document.getElementById('corpoTabela').innerHTML = html;
+        document.getElementById('kpiTotal').innerText = dados.length;
+        document.getElementById('kpiPrazo').innerText = ok;
+        document.getElementById('kpiAtraso').innerText = erro;
+        document.getElementById('kpiMedia').innerText = dados.length ? (totalDias / dados.length).toFixed(1) : "0.0";
+        document.getElementById('kpiEfic').innerText = dados.length ? ((ok/dados.length)*100).toFixed(0) + "%" : "0%";
+
+        desenhar(inst, sol, wordMap, atendData, evolCriado, evolConcluido, evolLimite, ok, erro);
+    }
+
+    function desenhar(instData, solData, wordMap, atendData, eCri, eCon, eLim, ok, erro) {
+        Object.values(charts).forEach(c => c && c.destroy());
+
+        const todasDatas = Array.from(new Set([...Object.keys(eCri), ...Object.keys(eCon), ...Object.keys(eLim)]))
+            .sort((a, b) => parseDatePT(a) - parseDatePT(b));
+
+        charts.evol = new Chart(document.getElementById('chartEvolucao'), {
+            type: 'line',
+            data: {
+                labels: todasDatas,
+                datasets: [
+                    { label: 'Criados', data: todasDatas.map(d => eCri[d] || 0), borderColor: '#1e3a8a', tension: 0.3, fill: false },
+                    { label: 'Concluídos', data: todasDatas.map(d => eCon[d] || 0), borderColor: '#60a5fa', tension: 0.3, fill: false },
+                    { label: 'Data Limite', data: todasDatas.map(d => eLim[d] || 0), borderColor: '#ef4444', borderDash: [5, 5], tension: 0.3, fill: false }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        charts.pizza = new Chart(document.getElementById('chartPizza'), {
+            type: 'pie',
+            data: { labels: ['No Prazo', 'Atrasado'], datasets: [{ data: [ok, erro], backgroundColor: ['#3b82f6', '#ef4444'] }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        const aL = Object.keys(atendData);
+        charts.atend = new Chart(document.getElementById('chartAtend'), {
+            type: 'bar',
+            data: { labels: aL, datasets: [
+                { label: 'No Prazo', data: aL.map(l=>atendData[l].ok), backgroundColor: '#3b82f6' },
+                { label: 'Atrasado', data: aL.map(l=>atendData[l].erro), backgroundColor: '#ef4444' }
+            ]},
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
+        });
+
+        const iL = Object.keys(instData).sort((a,b)=>instData[b]-instData[a]).slice(0,5);
+        charts.inst = new Chart(document.getElementById('chartInst'), {
+            type: 'bar',
+            data: { labels: iL, datasets: [{ data: iL.map(l=>instData[l]), backgroundColor: '#1e3a8a' }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        const sL = Object.keys(solData).sort((a,b)=>solData[b]-solData[a]).slice(0,5);
+        charts.sol = new Chart(document.getElementById('chartSol'), {
+            type: 'bar',
+            data: { labels: sL, datasets: [{ data: sL.map(l=>solData[l]), backgroundColor: '#64748b' }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        const cloudCanvas = document.getElementById('chartCloud');
+        cloudCanvas.width = document.getElementById('cloudBox').offsetWidth;
+        cloudCanvas.height = 130;
+        const list = Object.entries(wordMap).sort((a,b)=>b[1]-a[1]).slice(0, 35).map(p => [p[0], Math.min(16, 10 + (p[1] * 0.5))]);
+        if(list.length) WordCloud(cloudCanvas, { list: list, weightFactor: 1, color: '#94a3b8', rotateRatio: 0, fontFamily: 'Segoe UI', gridSize: 10 });
+    }
+
+    function verGlobal(fap) {
+        const item = db.find(x => x.fap === fap);
+        if(!item) return;
+        document.getElementById('mFap').innerText = "Protocolo: " + item.fap;
+        document.getElementById('mMsg').innerText = item.assunto;
+        document.getElementById('mDados').innerHTML = Object.entries(item).map(([k,v]) => {
+            if(k==='assunto' || k==='fap') return '';
+            return `<div><b style="text-transform:uppercase; color:var(--text-muted); font-size:9px;">${k}</b><br>${v}</div>`;
+        }).join('');
+        document.getElementById('modal').style.display = 'flex';
+    }
+
+    function fecharModal() { document.getElementById('modal').style.display = 'none'; }
+    function limpar() { if(confirm("Deseja apagar todos os dados?")) { localStorage.clear(); location.reload(); } }
+    
+    window.onload = () => {
+        atualizarMenuAtendentes();
+        renderizar();
+    };
+</script>
+</body>
+</html>
+
