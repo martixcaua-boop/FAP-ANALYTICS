@@ -5,30 +5,52 @@
     <title>FAP Analytics V12 - Final Edition</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
     <style>
         :root { --navy: #1e3a8a; --blue: #3b82f6; --lightblue: #60a5fa; --red: #ef4444; --slate: #f1f5f9; --text-muted: #64748b; --cloud-gray: #94a3b8; }
         body { font-family: 'Segoe UI', sans-serif; background: var(--slate); margin: 0; display: flex; height: 100vh; color: #1e293b; overflow: hidden; }
         
-        /* Sidebar */
-        .sidebar { width: 260px; background: var(--navy); padding: 20px; display: flex; flex-direction: column; color: white; flex-shrink: 0; }
+        .sidebar { 
+            width: 260px; 
+            background: var(--navy); 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            color: white; 
+            flex-shrink: 0; 
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .sidebar.minimized { width: 60px; padding: 20px 15px; }
+        .sidebar.minimized h2, 
+        .sidebar.minimized textarea, 
+        .sidebar.minimized .btn-primary,
+        .sidebar.minimized .btn-export,
+        .sidebar.minimized button:last-child { display: none; }
+
+        .toggle-btn {
+            background: none; border: none; color: white; font-size: 24px;
+            cursor: pointer; padding: 0; margin-bottom: 20px; text-align: left;
+            width: 30px; outline: none;
+        }
+        
         textarea { height: 120px; width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 10px; color: white; font-size: 11px; margin-bottom: 10px; resize: none; outline: none; }
         
         .main { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
         
-        /* KPIs */
         .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; }
         .card-kpi { background: white; padding: 12px; border-radius: 12px; border-top: 4px solid var(--navy); box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
         .card-kpi h3 { font-size: 10px; color: var(--text-muted); margin: 0; text-transform: uppercase; }
         .card-kpi p { margin: 5px 0 0; font-size: 20px; font-weight: 800; color: var(--navy); }
 
-        .chart-card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; overflow: hidden; }
+        .chart-card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 66px rgba(0,0,0,0.05); display: flex; flex-direction: column; overflow: hidden; }
         .chart-card h4 { font-size: 10px; color: var(--text-muted); text-transform: uppercase; margin: 0 0 10px 0; border-bottom: 1px solid #f1f5f9; padding-bottom: 5px; letter-spacing: 1px; }
         .canvas-holder { flex: 1; position: relative; min-height: 0; }
 
         .cloud-section { height: 150px; min-height: 150px; }
         .split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; height: 250px; }
         
-        /* Tabela e Filtros */
         .table-section { background: white; border-radius: 12px; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); height: 400px; min-height: 400px; display: flex; flex-direction: column; }
         .table-header-tool { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-shrink: 0; }
         .filter-group { display: flex; gap: 8px; align-items: center; }
@@ -45,9 +67,10 @@
         .status-atraso { color: var(--red); font-weight: bold; }
 
         .evolution-section { height: 300px; min-height: 300px; }
-        .bottom-charts { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 15px; height: 300px; margin-bottom: 30px; }
+        .bottom-charts { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 15px; min-height: 300px; margin-bottom: 30px; }
 
-        .btn-primary { background: var(--blue); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; }
+        .btn-primary { background: var(--blue); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; margin-bottom: 10px; }
+        .btn-export { background: #10b981; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; font-size: 12px; }
         
         #modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
         .modal-content { background: white; width: 750px; border-radius: 15px; padding: 25px; position: relative; max-height: 90vh; overflow-y: auto; }
@@ -55,10 +78,12 @@
 </head>
 <body>
 
-<div class="sidebar">
+<div class="sidebar" id="sidebar">
+    <button class="toggle-btn" onclick="toggleSidebar()">☰</button>
     <h2 style="margin-top:0; font-size: 1.2rem; letter-spacing: 1px;">FAP ANALYTICS</h2>
     <textarea id="entrada" placeholder="Cole os dados da planilha aqui..."></textarea>
     <button class="btn-primary" onclick="processar()">ATUALIZAR DASHBOARD</button>
+    <button class="btn-export" onclick="exportarPPT()">📊 EXPORTAR PPT SIMPLIFICADO</button>
     <button onclick="limpar()" style="margin-top:auto; background:none; border:none; color:#93c5fd; cursor:pointer; font-size:10px; text-decoration:underline;">Limpar Banco de Dados</button>
 </div>
 
@@ -68,7 +93,7 @@
         <div class="card-kpi"><h3>No Prazo</h3><p id="kpiPrazo" style="color:var(--blue)">0</p></div>
         <div class="card-kpi"><h3>Tempo médio para conclusão</h3><p id="kpiMedia">0.0</p></div>
         <div class="card-kpi"><h3>Fora do Prazo</h3><p id="kpiAtraso" style="color:var(--red)">0</p></div>
-        <div class="card-kpi"><h3>Eficiência</h3><p id="kpiEfic">0%</p></div>
+        <div class="card-kpi"><h3>Eficiência</h3><p id="kpiEfic">0,0%</p></div>
     </div>
 
     <div class="chart-card cloud-section">
@@ -87,13 +112,11 @@
         <div class="table-header-tool">
             <div class="filter-group">
                 <input type="text" id="filtroBusca" class="search-box" placeholder="Busca Universal (Qualquer Coluna)..." oninput="aplicarFiltros()">
-                
                 <label>Atendente:</label>
                 <select id="filtroAtendente" class="filter-select" onchange="aplicarFiltros()">
                     <option value="">TODOS</option>
                 </select>
             </div>
-            
             <div class="filter-group">
                 <label>Período:</label>
                 <input type="date" id="dataInicio" class="filter-date" onchange="aplicarFiltros()">
@@ -101,7 +124,6 @@
                 <input type="date" id="dataFim" class="filter-date" onchange="aplicarFiltros()">
             </div>
         </div>
-        
         <div class="table-wrapper">
             <table>
                 <thead>
@@ -123,7 +145,12 @@
 
     <div class="bottom-charts">
         <div class="chart-card"><h4>Distribuição de Prazo</h4><div class="canvas-holder"><canvas id="chartPizza"></canvas></div></div>
-        <div class="chart-card"><h4>Desempenho por Atendente</h4><div class="canvas-holder"><canvas id="chartAtend"></canvas></div></div>
+        <div class="chart-card" style="overflow-y: auto;">
+            <h4>Desempenho por Atendente</h4>
+            <div class="canvas-holder" id="atendContainer" style="min-height: 250px;">
+                <canvas id="chartAtend"></canvas>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -138,6 +165,12 @@
 </div>
 
 <script>
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        sidebar.classList.toggle('minimized');
+        setTimeout(() => { aplicarFiltros(); }, 310);
+    }
+
     let db = JSON.parse(localStorage.getItem('fap_v19_final')) || [];
     let charts = {};
 
@@ -163,15 +196,23 @@
         const txt = document.getElementById('entrada').value.trim();
         if (!txt) return;
         const linhas = txt.split('\n');
-        
         linhas.forEach(l => {
             let c = l.split('\t');
-            if (c.length >= 12 && c[0].startsWith('FAP')) {
+            if (c[0] && c[0].startsWith('FAP')) {
                 if (!db.find(x => x.fap === c[0].trim())) {
                     db.push({
                         fap: c[0].trim(), atend: c[1], criado: c[2], concluido: c[3], limite: c[4],
                         status: c[5].toUpperCase().includes("NO PRAZO") ? "NO PRAZO" : "FORA DO PRAZO",
                         sol: c[6], email: c[7], tel: c[8], uf: c[9], mun: c[10], inst: c[11], assunto: c[12] || ""
+                    });
+                }
+            } else if (c[1] && c[1].includes('/202')) { 
+                const tempId = "BASICO-" + c[0].substring(0,3) + "-" + c[1].replace(/\//g,'');
+                if (!db.find(x => x.fap === tempId)) {
+                    db.push({
+                        fap: tempId, atend: c[0], criado: c[1], concluido: c[2], limite: c[3],
+                        status: c[4].toUpperCase().includes("NO PRAZO") ? "NO PRAZO" : "FORA DO PRAZO",
+                        sol: "-", email: "-", tel: "-", uf: "-", mun: "-", inst: "-", assunto: ""
                     });
                 }
             }
@@ -186,12 +227,9 @@
         const atendentes = [...new Set(db.map(i => i.atend))].sort();
         const select = document.getElementById('filtroAtendente');
         select.innerHTML = '<option value="">TODOS</option>';
-        atendentes.forEach(a => {
-            select.innerHTML += `<option value="${a}">${a}</option>`;
-        });
+        atendentes.forEach(a => { select.innerHTML += `<option value="${a}">${a}</option>`; });
     }
 
-    // AJUSTE CRÍTICO: Busca Universal em todas as colunas
     function aplicarFiltros() {
         const termo = document.getElementById('filtroBusca').value.toLowerCase();
         const atendenteSel = document.getElementById('filtroAtendente').value;
@@ -202,18 +240,11 @@
             const dataItem = parseDatePT(item.criado);
             const dtIni = dInicio ? new Date(dInicio + "T00:00:00") : null;
             const dtFim = dFim ? new Date(dFim + "T23:59:59") : null;
-
-            // Busca universal: verifica se o termo existe em qualquer valor do objeto
-            const matchBusca = !termo || Object.values(item).some(val => 
-                String(val).toLowerCase().includes(termo)
-            );
-            
+            const matchBusca = !termo || Object.values(item).some(val => String(val).toLowerCase().includes(termo));
             const matchAtend = !atendenteSel || item.atend === atendenteSel;
             const matchData = (!dtIni || dataItem >= dtIni) && (!dtFim || dataItem <= dtFim);
-
             return matchBusca && matchAtend && matchData;
         });
-
         renderizar(filtered);
     }
 
@@ -223,24 +254,19 @@
         const stopWords = ["para", "com", "uma", "dos", "das", "pelo", "pela", "sobre", "como", "mais", "esta", "está", "este", "seus", "suas"];
         let html = "";
 
-        dados.forEach((item, idx) => {
+        dados.forEach((item) => {
             const isPrazo = item.status === "NO PRAZO";
             isPrazo ? ok++ : erro++;
-            
             if(!atendData[item.atend]) atendData[item.atend] = {ok:0, erro:0};
             isPrazo ? atendData[item.atend].ok++ : atendData[item.atend].erro++;
-            
-            inst[item.inst] = (inst[item.inst] || 0) + 1;
-            sol[item.sol] = (sol[item.sol] || 0) + 1;
+            if(item.inst !== "-") inst[item.inst] = (inst[item.inst] || 0) + 1;
+            if(item.sol !== "-") sol[item.sol] = (sol[item.sol] || 0) + 1;
             totalDias += calcularDiferencaDias(item.criado, item.concluido);
-
             if(item.assunto) {
-                const palavras = item.assunto.toLowerCase().split(/[/\s,.-]+/);
-                palavras.forEach(w => {
+                item.assunto.toLowerCase().split(/[/\s,.-]+/).forEach(w => {
                     if(w.length > 3 && !stopWords.includes(w)) wordMap[w] = (wordMap[w] || 0) + 1;
                 });
             }
-
             const dCri = formatDataKey(item.criado);
             const dCon = formatDataKey(item.concluido);
             const dLim = formatDataKey(item.limite);
@@ -248,10 +274,9 @@
             if(dCon && dCon !== "-") evolConcluido[dCon] = (evolConcluido[dCon] || 0) + 1;
             if(dLim && dLim !== "-") evolLimite[dLim] = (evolLimite[dLim] || 0) + 1;
 
-            const statusClass = isPrazo ? 'status-prazo' : 'status-atraso';
             html += `<tr onclick="verGlobal('${item.fap}')">
                 <td><b>${item.fap}</b></td><td>${item.atend}</td><td>${item.criado}</td><td>${item.concluido}</td>
-                <td>${item.limite}</td><td class="${statusClass}">${item.status}</td><td>${item.sol}</td><td>${item.email}</td>
+                <td>${item.limite}</td><td class="${isPrazo?'status-prazo':'status-atraso'}">${item.status}</td><td>${item.sol}</td><td>${item.email}</td>
                 <td>${item.tel}</td><td>${item.uf}</td><td>${item.mun}</td><td>${item.inst}</td><td>${item.assunto}</td>
             </tr>`;
         });
@@ -261,17 +286,15 @@
         document.getElementById('kpiPrazo').innerText = ok;
         document.getElementById('kpiAtraso').innerText = erro;
         document.getElementById('kpiMedia').innerText = dados.length ? (totalDias / dados.length).toFixed(1) : "0.0";
-        document.getElementById('kpiEfic').innerText = dados.length ? ((ok/dados.length)*100).toFixed(0) + "%" : "0%";
+        document.getElementById('kpiEfic').innerText = dados.length ? ((ok/dados.length)*100).toFixed(1).replace('.', ',') + "%" : "0,0%";
 
         desenhar(inst, sol, wordMap, atendData, evolCriado, evolConcluido, evolLimite, ok, erro);
     }
 
     function desenhar(instData, solData, wordMap, atendData, eCri, eCon, eLim, ok, erro) {
         Object.values(charts).forEach(c => c && c.destroy());
-
-        const todasDatas = Array.from(new Set([...Object.keys(eCri), ...Object.keys(eCon), ...Object.keys(eLim)]))
-            .sort((a, b) => parseDatePT(a) - parseDatePT(b));
-
+        const todasDatas = Array.from(new Set([...Object.keys(eCri), ...Object.keys(eCon), ...Object.keys(eLim)])).sort((a, b) => parseDatePT(a) - parseDatePT(b));
+        
         charts.evol = new Chart(document.getElementById('chartEvolucao'), {
             type: 'line',
             data: {
@@ -291,14 +314,26 @@
             options: { responsive: true, maintainAspectRatio: false }
         });
 
-        const aL = Object.keys(atendData);
+        const aL = Object.keys(atendData).sort();
+        const container = document.getElementById('atendContainer');
+        const novaAltura = Math.max(250, aL.length * 30); 
+        container.style.height = novaAltura + "px";
+
         charts.atend = new Chart(document.getElementById('chartAtend'), {
             type: 'bar',
             data: { labels: aL, datasets: [
                 { label: 'No Prazo', data: aL.map(l=>atendData[l].ok), backgroundColor: '#3b82f6' },
                 { label: 'Atrasado', data: aL.map(l=>atendData[l].erro), backgroundColor: '#ef4444' }
             ]},
-            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
+            options: { 
+                indexAxis: 'y', 
+                responsive: true, 
+                maintainAspectRatio: false,
+                scales: { 
+                    x: { stacked: true }, 
+                    y: { stacked: true, ticks: { autoSkip: false } } 
+                } 
+            }
         });
 
         const iL = Object.keys(instData).sort((a,b)=>instData[b]-instData[a]).slice(0,5);
@@ -322,6 +357,47 @@
         if(list.length) WordCloud(cloudCanvas, { list: list, weightFactor: 1, color: '#94a3b8', rotateRatio: 0, fontFamily: 'Segoe UI', gridSize: 10 });
     }
 
+    // --- LOGICA DE EXPORTAÇÃO COM GRÁFICO ---
+    function exportarPPT() {
+        let pptx = new PptxGenJS();
+        pptx.layout = 'LAYOUT_WIDE';
+        const NAVY = '1e3a8a';
+        const SLATE = 'f1f5f9';
+        const TEXT_MUTED = '64748b';
+
+        let slide = pptx.addSlide();
+        slide.background = { color: SLATE };
+        
+        slide.addShape(pptx.ShapeType.rect, { x:0, y:0, w:'100%', h:1.0, fill: NAVY });
+        slide.addText("RESUMO", { x:0.5, y:0.3, fontSize:28, color:'FFFFFF', bold:true });
+
+        const kpiList = [
+            { label: "TOTAL DE CHAMADOS", val: document.getElementById('kpiTotal').innerText, x: 0.5 },
+            { label: "NO PRAZO", val: document.getElementById('kpiPrazo').innerText, x: 3.0 },
+            { label: "FORA DO PRAZO", val: document.getElementById('kpiAtraso').innerText, x: 5.5 },
+            { label: "EFICIÊNCIA GERAL", val: document.getElementById('kpiEfic').innerText, x: 8.0 },
+            { label: "TEMPO MÉDIO (DIAS)", val: document.getElementById('kpiMedia').innerText, x: 10.5 }
+        ];
+
+        kpiList.forEach(k => {
+            slide.addShape(pptx.ShapeType.rect, { x: k.x, y: 1.5, w: 2.3, h: 2.5, fill: 'FFFFFF', line: {color: NAVY, width:2} });
+            slide.addText(k.label, { x: k.x, y: 1.8, w: 2.3, fontSize: 12, color: TEXT_MUTED, align: 'center', bold: true });
+            slide.addText(k.val, { x: k.x, y: 2.8, w: 2.3, fontSize: 36, color: NAVY, align: 'center', bold: true });
+        });
+
+        // --- ADICIONA O GRÁFICO NO TERÇO INFERIOR ---
+        const canvasEvol = document.getElementById('chartEvolucao');
+        const imgEvol = canvasEvol.toDataURL("image/png");
+        
+        // x: horizontal (0.5), y: vertical (terço inferior), w: largura total (12.3), h: altura (terço da tela - aprox 2.5)
+        slide.addText("FLUXO DE ATENDIMENTO (TENDÊNCIA)", { x: 0.5, y: 4.2, fontSize: 10, color: TEXT_MUTED, bold: true });
+        slide.addImage({ data: imgEvol, x: 0.5, y: 4.5, w: 12.3, h: 2.3 });
+
+        slide.addText(`Relatório gerado automaticamente em: ${new Date().toLocaleString()}`, { x: 0.5, y: 7.0, fontSize: 10, color: TEXT_MUTED });
+
+        pptx.writeFile({ fileName: `FAP_Analytics_Indicadores_${new Date().toLocaleDateString().replace(/\//g,'-')}.pptx` });
+    }
+
     function verGlobal(fap) {
         const item = db.find(x => x.fap === fap);
         if(!item) return;
@@ -335,7 +411,7 @@
     }
 
     function fecharModal() { document.getElementById('modal').style.display = 'none'; }
-    function limpar() { if(confirm("Deseja apagar todos os dados?")) { localStorage.clear(); location.reload(); } }
+    function limpar() { if(confirm("Deseja apagar todos os dados do banco?")) { localStorage.clear(); location.reload(); } }
     
     window.onload = () => {
         atualizarMenuAtendentes();
